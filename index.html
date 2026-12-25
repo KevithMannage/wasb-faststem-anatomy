@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FastSTEM Ball Detection Anatomy</title>
+<meta name="claude:search" content="Interactive explainer of FastSTEM, a faster WASB HRNet for sports ball detection. Shows the stride-2 stem, the transposed conv, a tensor-by-tensor network diagram, a clickable layer explorer, ball size on each grid, heatmap decoding, compute compared with WASB, and training steps. Clean technical diagram style, light and dark.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+
+:root{
+  --bg:#F3F5F8; --surface:#FFFFFF; --sunk:#EBEEF3; --ink:#16202C; --muted:#5B6675; --rule:#D5DBE3; --fuse:#2A3544; --on-fuse:#FFFFFF;
+  --bf:#B5277D; --b0:#0B7A75; --b1:#2F5FD0; --b2:#8B47C2; --b3:#B8560F; --warn:#B23A48; --focus:#2F5FD0; --kern:#C98A00;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --cond:"IBM Plex Sans Condensed","IBM Plex Sans",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#0E131A; --surface:#161D27; --sunk:#111821; --ink:#E3E8EF; --muted:#98A4B4; --rule:#2B3542; --fuse:#C9D2DE; --on-fuse:#0E131A;
+    --bf:#F07FBE; --b0:#3CC2B8; --b1:#7F9EF6; --b2:#C08DEF; --b3:#F0975C; --warn:#F07A88; --focus:#7F9EF6; --kern:#F2C14E;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#0E131A; --surface:#161D27; --sunk:#111821; --ink:#E3E8EF; --muted:#98A4B4; --rule:#2B3542; --fuse:#C9D2DE; --on-fuse:#0E131A;
+  --bf:#F07FBE; --b0:#3CC2B8; --b1:#7F9EF6; --b2:#C08DEF; --b3:#F0975C; --warn:#F07A88; --focus:#7F9EF6; --kern:#F2C14E;
+}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.55}
+.wrap{max-width:1240px;margin:0 auto;padding-inline:20px;padding-block:36px 64px;display:grid;gap:48px}
+h1,h2,h3,h4{font-family:var(--cond);text-wrap:balance;margin:0;line-height:1.15}
+h1{font-size:clamp(28px,4vw,40px);font-weight:700;letter-spacing:-.01em}
+h2{font-size:23px;font-weight:600}
+h3{font-size:17px;font-weight:600}
+h4{font-size:15px;font-weight:600}
+p{margin:0;max-width:75ch}
+.eyebrow{font-family:var(--mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+header{display:grid;gap:12px}
+.lede{color:var(--muted);font-size:16px}
+code,.mono{font-family:var(--mono);font-size:.9em}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:1px;background:var(--rule);border:1px solid var(--rule);border-radius:8px;overflow:hidden}
+.fact{background:var(--surface);padding:14px 16px;display:grid;gap:2px}
+.fact b{font-family:var(--mono);font-weight:500;font-size:20px;font-variant-numeric:tabular-nums}
+.fact span{font-size:13px;color:var(--muted)}
+section{display:grid;gap:16px}
+.sechead{display:grid;gap:6px}
+.sechead p{color:var(--muted)}
+figure{margin:0;display:grid;gap:10px}
+.scroll{overflow-x:auto;background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:12px}
+.scroll svg{display:block}
+svg.diagram{width:100%;height:auto;color:var(--muted)}
+svg.tensor{max-width:none;width:auto}
+figcaption{font-size:14px;color:var(--muted);max-width:95ch}
+.legend{display:flex;flex-wrap:wrap;gap:8px 22px;font-size:13px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:8px}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px}
+/* svg */
+.band{opacity:.07}
+.bx{fill:var(--surface);stroke-width:1.6}
+.s0{stroke:var(--b0)} .s1{stroke:var(--b1)} .s2{stroke:var(--b2)} .s3{stroke:var(--b3)} .sn{stroke:var(--ink)}
+.f0{fill:var(--b0)} .f1{fill:var(--b1)} .f2{fill:var(--b2)} .f3{fill:var(--b3)}
+.ln{stroke:currentColor;stroke-width:1.4;fill:none}
+.dash{stroke-dasharray:4 4}
+.fusebar{fill:var(--fuse)}
+.tf{fill:var(--on-fuse);font:600 10px var(--mono);letter-spacing:.14em}
+.t1{fill:var(--ink);font:600 12.5px var(--sans)}
+.t2{fill:var(--muted);font:400 11px var(--mono)}
+.th{fill:var(--ink);font:600 14px var(--cond);letter-spacing:.02em}
+.tp{fill:var(--muted);font:400 11px var(--mono)}
+.tr{font:700 19px var(--cond)}
+.tw{fill:var(--warn);font:500 11px var(--mono)}
+.sum{fill:var(--surface);stroke:var(--ink);stroke-width:1.4}
+.tsum{fill:var(--ink);font:600 14px var(--sans)}
+g.hit{cursor:pointer}
+g.hit:hover .bx,g.hit:focus-visible .bx{stroke-width:3}
+g.hit:focus{outline:none}
+g.hit.on .bx{stroke-width:3.2}
+g.hit.on .hl{fill:var(--sunk)}
+.cf,.ct,.cs{stroke:var(--bc);stroke-width:1;stroke-linejoin:round}
+.cf{fill:color-mix(in srgb,var(--bc) 30%,var(--surface))}
+.ct{fill:color-mix(in srgb,var(--bc) 14%,var(--surface))}
+.cs{fill:color-mix(in srgb,var(--bc) 50%,var(--surface))}
+g.hit:hover .cf,g.hit:hover .ct,g.hit:hover .cs,g.hit:focus-visible .cf,g.hit:focus-visible .ct,g.hit:focus-visible .cs{stroke-width:2.2}
+g.hit.on .cf,g.hit.on .ct,g.hit.on .cs{stroke-width:2.4}
+g.hit.on .secline{stroke:var(--ink);stroke-width:2.5}
+.secline{stroke:var(--muted);stroke-width:1.2;fill:none}
+.kl{fill:var(--ink);font:600 11.5px var(--mono)}
+.ks{fill:var(--muted);font:400 11px var(--mono)}
+.kk{fill:var(--kern);font:600 12px var(--mono)}
+.lnk{stroke:var(--kern);stroke-width:1.4;fill:none;stroke-dasharray:4 3}
+.cl{fill:var(--ink);font:600 12px var(--mono)}
+/* explorer */
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tab{font:500 13px var(--mono);padding:7px 12px;border-radius:6px;border:1px solid var(--rule);background:var(--surface);color:var(--ink);cursor:pointer}
+.tab:hover{border-color:var(--muted)}
+.tab[aria-selected="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tab:focus-visible,button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.panel{background:var(--surface);border:1px solid var(--rule);border-radius:10px;padding:20px;display:grid;gap:20px}
+.phead{display:grid;gap:8px}
+.pstats{display:flex;flex-wrap:wrap;gap:8px}
+.chip{font:500 12.5px var(--mono);background:var(--sunk);border-radius:999px;padding:4px 11px;font-variant-numeric:tabular-nums}
+.chip.warn{color:var(--warn)}
+.cols{display:grid;grid-template-columns:repeat(var(--n),minmax(210px,1fr));gap:18px;overflow-x:auto;padding-bottom:4px}
+.col{display:grid;gap:12px;align-content:start;min-width:0}
+.colhead{display:grid;gap:2px;padding-bottom:8px;border-bottom:2px solid var(--bc)}
+.colhead b{font-family:var(--cond);font-size:16px;color:var(--bc)}
+.colhead span{font:400 12px var(--mono);color:var(--muted)}
+.from{font-size:12.5px;color:var(--muted);font-style:italic}
+.flow{display:grid;gap:16px}
+.item{position:relative;border-radius:7px;padding:9px 11px;display:grid;gap:3px;background:var(--surface);border:1px solid color-mix(in srgb,var(--bc) 50%,var(--rule))}
+.flow > .item + .item::before,.flow > .grp + .item::before{content:"";position:absolute;left:50%;top:-17px;height:16px;border-left:1.5px solid var(--muted)}
+.flow > .grp + .item::before{display:none}
+.item .opn{font-weight:600;font-size:14px}
+.item .io{font:500 12.5px var(--mono)}
+.item .row{display:flex;justify-content:space-between;gap:8px;font:400 12px var(--mono);color:var(--muted)}
+.item .row b{color:var(--ink);font-weight:500}
+.item.op{background:var(--sunk);border-style:dashed;border-color:var(--rule);padding:6px 11px}
+.item.op .opn{font-size:13px}
+.item.op .row{justify-content:flex-start}
+.grp{font:600 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:-6px}
+.fusewrap{display:grid;gap:12px;border-top:1px solid var(--rule);padding-top:18px}
+.fusewrap > p{color:var(--muted);font-size:14px}
+.target{display:grid;gap:10px;align-content:start}
+.target.dim{opacity:.55}
+.path{display:grid;gap:6px;border-radius:7px;padding:8px;background:var(--sunk)}
+.path .src{font:600 12px var(--mono);color:var(--sc)}
+.path .item + .item::before{content:"";position:absolute;left:50%;top:-7px;height:6px;border-left:1.5px solid var(--muted)}
+.sumbox{font:600 13px var(--mono);text-align:center;padding:7px;border-radius:7px;border:1.5px solid var(--bc)}
+.unused{font:500 12px var(--mono);color:var(--warn)}
+/* math + tables */
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:20px}
+.math{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px}
+.card{background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:16px;display:grid;gap:8px;align-content:start}
+.eq{font-family:var(--mono);font-size:13.5px;background:var(--bg);border-radius:6px;padding:10px 12px;overflow-x:auto;white-space:pre;line-height:1.6}
+.card p{font-size:14px;color:var(--muted)}
+.tablewrap{overflow:auto;border:1px solid var(--rule);border-radius:8px;background:var(--surface)}
+.tablewrap.tall{max-height:560px}
+table{border-collapse:collapse;width:100%;min-width:820px;font-size:14px}
+th,td{padding:8px 13px;text-align:left;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-family:var(--mono);font-size:11.5px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);background:var(--surface);position:sticky;top:0}
+td.n,th.n{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+td.m{font-family:var(--mono);font-size:13px;white-space:nowrap}
+tr.sec td{background:var(--sunk);font-family:var(--cond);font-weight:600;font-size:14.5px}
+tr.dead td{color:var(--muted)}
+tfoot td{font-weight:600;border-bottom:0}
+.hot{color:var(--b3);font-weight:600}
+.bt{font:600 12px var(--mono)}
+.notes{display:grid;gap:12px;padding:0;margin:0;list-style:none}
+.notes li{background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:14px 16px;display:grid;gap:4px}
+.notes b{font-family:var(--cond);font-size:16px}
+.notes span{color:var(--muted);font-size:14px}
+.src{font-size:13px;color:var(--muted)}
+@media (prefers-reduced-motion: no-preference){ .panel{transition:opacity .15s} }
+*{box-sizing:border-box}
+body{margin:0}
+a{color:var(--b1)}
+.wrap>*,section>*,.two>*{min-width:0}
+.ff{fill:var(--bf)}.fv{fill:var(--sunk);stroke:var(--rule)}
+.tab{min-height:40px}
+.ctl{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-size:14px}
+.ctl input{accent-color:var(--b0);flex:1 1 180px;max-width:380px;height:32px;margin:0}
+.ctl output{font:500 14px var(--mono);min-width:5ch}
+.ctl.v label{flex:1 1 100%}
+.grids{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px}
+.gcell{background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:12px;display:grid;gap:8px}
+.gcell svg{width:100%;height:auto;display:block}
+.gcell b{font-family:var(--cond);font-size:15px;color:var(--bc)}
+.gcell .big{font:500 19px var(--mono)}
+.gcell span{font-size:13px;color:var(--muted)}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;list-style:none;margin:0;padding:0;counter-reset:s}
+.steps li{counter-increment:s;background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:12px;display:grid;gap:3px;align-content:start}
+.steps b{font-family:var(--cond);font-size:16px}.steps b::before{content:counter(s) ". "}
+.steps span{font-size:13.5px;color:var(--muted)}
+.decode{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:20px;align-items:start}
+.barcol{width:34%}
+.bar{height:8px;border-radius:0 3px 3px 0;margin:3px 0;min-width:1px}
+table.f1,table.train{min-width:640px}
+tr.mark td{background:var(--sunk);font-weight:600}
+figure{align-content:start}
+@media(max-width:600px){.grids{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+
+</style></head><body>
+<div class="wrap">
+<header>
+  <div class="eyebrow">Your notebook · FAST_STEM = True · HRNet from WASB-SBDT</div>
+  <h1>FastSTEM Ball Detection Anatomy</h1>
+  <p class="lede">FastSTEM is WASB with one change at each end. The first conv skips every second pixel, so the whole network works on a half-size image. One new layer at the end grows the heatmap back to full size. The output is the same shape, for about a quarter of the compute.</p>
+</header>
+
+<div class="facts" role="list">
+  <div class="fact" role="listitem"><b>9×288×512</b><span>input: 3 RGB frames stacked</span></div>
+  <div class="fact" role="listitem"><b>144×256</b><span>working size inside (WASB: 288×512)</span></div>
+  <div class="fact" role="listitem"><b>3×288×512</b><span>output: one ball heatmap per frame</span></div>
+  <div class="fact" role="listitem"><b>7.19 GMAC</b><span>per pass (WASB: 28.15), 3.9× less</span></div>
+  <div class="fact" role="listitem"><b>1,485,555</b><span>parameters, only 4,128 are new</span></div>
+</div>
+
+<section>
+  <div class="sechead">
+    <h2>1 · The two changes</h2>
+    <p>Think of reading a map. WASB reads every street with a magnifying glass. FastSTEM reads a half-size copy, then marks the spot on the full-size map.</p>
+  </div>
+  <div class="two">
+  <figure>
+    <h3>Change 1: the first conv uses stride 2</h3>
+    <div class="scroll"><svg id="conv1svg" class="diagram" viewBox="0 0 820 330" style="min-width:560px" role="img" aria-label="The first conv: 64 kernels, each 3 by 3 by 9, move 2 pixels at a time over the 9-channel input, giving 64 channels at half the height and width."></svg></div>
+    <figcaption>The kernel jumps 2 pixels instead of 1. Height and width halve, so there are 4× fewer positions, and every layer that works at the smaller size costs 4× less. The weights keep the same shape, so old WASB weights still load.</figcaption>
+  </figure>
+  <figure>
+    <h3>Change 2: a 4×4 transposed conv at the end</h3>
+    <div class="scroll"><svg id="deconvsvg" class="diagram" viewBox="0 0 820 330" style="min-width:560px" role="img" aria-label="Transposed conv along one dimension: each input cell stamps 4 output cells, moving 2 at a time, so every output cell away from the edge is covered by exactly 2 stamps."></svg></div>
+    <figcaption>Shown along one row. Each small cell stamps a learned 4-wide pattern on the big grid, then the next stamp starts 2 cells later. Because 4 divides evenly by 2, every cell inside the edges gets the same number of stamps. Uneven overlap is a known cause of checkerboard patterns (<a href="https://distill.pub/2016/deconv-checkerboard/">Odena et al., 2016</a>). An even overlap lowers that risk but does not remove it.</figcaption>
+  </figure>
+  </div>
+</section>
+
+<section>
+  <div class="sechead">
+    <h2>2 · The whole network, tensor by tensor</h2>
+    <p>Each block is a feature map (channels × height × width). Each arrow is a conv layer. Only the input, the upsample layer and the head live in the full-size row.</p>
+  </div>
+  <figure>
+    <div class="scroll" tabindex="0" aria-label="Network diagram, scrolls sideways"><svg id="tensorsvg" class="diagram tensor" role="img" aria-label="FastSTEM feature maps: 9-channel full-size input, stride-2 stem to 64 channels at half size, bottleneck to 128, four branches of 16, 32, 64 and 128 channels at 1/2, 1/4, 1/8 and 1/16 size, then a transposed conv back to 16 channels at full size and a 1x1 conv to 3 heatmaps."></svg></div>
+    <div class="legend">
+      <span>Thickness = channels · height and depth = image size (compressed)</span>
+      <span>Arrow label: number of kernels · kernel size · s2 = stride 2 · ↑2 = doubles size</span>
+      <span><i class="sw" style="background:var(--fuse)"></i> FUSE: branches are resized and added together</span>
+      <span style="color:var(--warn)">✕ computed but not used</span>
+    </div>
+    <figcaption>Click any block to open its layers below. Swipe sideways to see the end of the network.</figcaption>
+  </figure>
+</section>
+
+<section id="explorer">
+  <div class="sechead">
+    <h2>3 · Layer explorer</h2>
+    <p>Every conv layer in the chosen part, top to bottom in running order. “p” means parameters.</p>
+  </div>
+  <div class="tabs" role="tablist" id="tabs"></div>
+  <div class="panel" id="panel" role="tabpanel"></div>
+</section>
+
+<section>
+  <div class="sechead">
+    <h2>4 · What the ball looks like inside</h2>
+    <p>This is the price of the speed-up. Move the slider to your ball’s width in a 1920-wide video. Each panel shows the same ball on that branch’s grid.</p>
+  </div>
+  <div class="ctl"><label for="ball">Ball width in 1920-wide video</label><input type="range" id="ball" min="6" max="45" step="1" value="19"><output id="ballout" for="ball"></output></div>
+  <div class="grids" id="grids"></div>
+  <p class="src" id="ballnote" aria-live="polite"></p>
+</section>
+
+<section>
+  <div class="sechead">
+    <h2>5 · From heatmap to ball position</h2>
+    <p>The network gives a score per pixel. The notebook turns that into one (x, y) point in these steps.</p>
+  </div>
+  <ol class="steps">
+    <li><b>Warp</b><span>3 frames → 512×288, same shape kept, no stretching</span></li>
+    <li><b>Network</b><span>9 channels in, 3 logit maps out</span></li>
+    <li><b>Sigmoid</b><span>logits → scores from 0 to 1</span></li>
+    <li><b>Threshold</b><span>keep pixels above 0.5</span></li>
+    <li><b>Blobs</b><span>group touching pixels, keep the blob with the largest total score</span></li>
+    <li><b>Centroid</b><span>average position, weighted by score</span></li>
+    <li><b>Map back</b><span>to original video pixels (×3.75 at 1920 wide)</span></li>
+  </ol>
+  <div class="decode">
+    <figure><div class="scroll"><svg id="hm" class="diagram" viewBox="0 0 520 330" style="max-width:620px" role="img" aria-label="Example heatmap patch with the true ball centre, the brightest pixel and the weighted centroid marked"></svg></div></figure>
+    <div class="card">
+      <h3>Why use a weighted centroid?</h3>
+      <p>Like balancing a tray: the balance point can sit between pixels. The brightest pixel cannot.</p>
+      <div class="ctl v"><label for="dx">True centre, x offset</label><input type="range" id="dx" min="-0.5" max="0.5" step="0.05" value="0.35"><output id="dxo" for="dx"></output></div>
+      <div class="ctl v"><label for="th">Score threshold</label><input type="range" id="th" min="0.2" max="0.8" step="0.05" value="0.5"><output id="tho" for="th"></output></div>
+      <div class="eq" id="dec" aria-live="polite"></div>
+      <p>Made-up smooth heatmap, not output from your model.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="sechead"><h2>6 · The operations, as math</h2></div>
+  <div class="math">
+    <div class="card"><h3>Convolution</h3><div class="eq">params = k² · C_in · C_out
+MACs   = params · H_out · W_out</div><p>Same params, 4× fewer output positions, so 4× fewer MACs. That is the whole trick.</p></div>
+    <div class="card"><h3>Transposed conv (new)</h3><div class="eq">H_out = (H_in − 1)·2 − 2·1 + 4
+      = 2 · H_in        (144 → 288)
+params = 4²·16·16 + 2·16 = 4,128</div><p>BatchNorm and ReLU follow it. It costs only 0.15 GMAC.</p></div>
+    <div class="card"><h3>Residual blocks</h3><div class="eq">y = ReLU( F(x) + shortcut(x) )</div><p>The block learns a small correction and adds it to its input. Unchanged from WASB (<a href="https://arxiv.org/abs/1512.03385">ResNet paper</a>).</p></div>
+    <div class="card"><h3>Fusion</h3><div class="eq">B'_i = ReLU( Σ_j T_ij(B_j) )
+j &gt; i: 1×1 conv · BN · upsample
+j &lt; i: stride-2 3×3 convs</div><p>Fine branches know where. Coarse branches know what. Fusion shares both (<a href="https://arxiv.org/abs/1908.07919">HRNet paper</a>).</p></div>
+    <div class="card"><h3>Training target</h3><div class="eq">q = 1 if distance to ball ≤ 2.5 px
+q = 0 otherwise</div><p>A flat disc of about 21 pixels out of 147,456. That is 0.014% of the map.</p></div>
+    <div class="card"><h3>Quality focal loss</h3><div class="eq">L = −|p−q|² · [ (1−q)·log(1−p)
+               + q·log(p) ]</div><p>Easy background pixels get almost no weight, so the few ball pixels still matter (<a href="https://arxiv.org/abs/2006.04388">Li et al., 2020</a>).</p></div>
+  </div>
+</section>
+
+<section>
+  <div class="sechead"><h2>7 · Where the compute goes: WASB vs FastSTEM</h2><p>Everything from the stem to Stage4 shrinks 4×. The upsample layer adds back a little.</p></div>
+  <div class="legend"><span><i class="sw" style="background:var(--muted)"></i> WASB</span><span><i class="sw" style="background:var(--b0)"></i> FastSTEM</span></div>
+  <div class="tablewrap"><table id="cost" class="cost"><thead><tr><th>Part</th><th>FastSTEM output</th><th class="n">Params</th><th class="barcol">GMAC</th><th class="n">WASB</th><th class="n">FastSTEM</th><th class="n">% of FastSTEM</th></tr></thead><tbody></tbody><tfoot></tfoot></table></div>
+  <p class="src">Counted with forward hooks on both models, built from your notebook’s code. GMAC covers convs only. On a 2-core CPU with random weights, one pass took about 330 ms for WASB and 87 ms for FastSTEM, 3.7–4.0× faster. GPU speed-up may differ, so run your notebook’s speed cell on your own device.</p>
+</section>
+
+<section>
+  <div class="sechead"><h2>8 · What accuracy might it cost?</h2><p>The WASB paper tested three stems. Its middle design (b) is the closest match to FastSTEM. F1 score, higher is better.</p></div>
+  <div class="tablewrap"><table class="f1"><thead><tr><th>Stem in the paper</th><th class="n">Soccer</th><th class="n">Tennis</th><th class="n">Badminton</th><th class="n">Volleyball</th><th class="n">Basketball</th></tr></thead><tbody>
+  <tr><td>(a) original HRNet, 1/4 size</td><td class="n">81.7</td><td class="n">85.5</td><td class="n">86.8</td><td class="n">84.3</td><td class="n">77.4</td></tr>
+  <tr class="mark"><td>(b) higher resolution, nearest to FastSTEM</td><td class="n">86.4</td><td class="n">91.9</td><td class="n">90.5</td><td class="n">85.0</td><td class="n">80.4</td></tr>
+  <tr><td>(c) WASB default</td><td class="n">88.3</td><td class="n">94.0</td><td class="n">91.6</td><td class="n">86.5</td><td class="n">80.6</td></tr>
+  <tr><td>Drop from (c) to (b)</td><td class="n hot">−1.9</td><td class="n hot">−2.1</td><td class="n hot">−1.1</td><td class="n hot">−1.5</td><td class="n hot">−0.2</td></tr></tbody></table></div>
+  <p class="src">Source: <a href="https://arxiv.org/abs/2311.05237">Tarashima et al., BMVC 2023</a>, Table 3. The paper’s text does not list the exact layers of (b), so treat this as a guide, not a prediction for pickleball. Your notebook file has no saved outputs, so your own F1 is not shown here.</p>
+</section>
+
+<section>
+  <div class="sechead"><h2>9 · How your notebook trains it</h2></div>
+  <div class="tablewrap"><table class="train"><thead><tr><th>Epochs</th><th>What happens</th><th>Why</th></tr></thead><tbody>
+  <tr><td class="m">1–3</td><td>Stage 1. Stem and Layer1 frozen (66,496 params, 4.5%), learning rate 3e-4</td><td>The new upsample layer starts random when the loaded weights lack it, so it learns first</td></tr>
+  <tr><td class="m">4–28</td><td>Stage 2. Everything trains, learning rate 1e-4</td><td>Small steps keep the old ball knowledge</td></tr>
+  <tr><td class="m">6, 9, … 27</td><td>Find training frames the model gets wrong, pick them 3× more often</td><td>More practice on hard frames</td></tr>
+  <tr><td class="m">25–28</td><td>Hard frames (score at the ball below 0.40) get a soft target</td><td>A gentler target for unclear balls</td></tr>
+  <tr><td class="m">every epoch</td><td>Save the model if F1 at 4 px is the best so far</td><td>4 px is for 1280-wide video. It becomes 6 px at 1920</td></tr></tbody></table></div>
+</section>
+
+<section>
+  <div class="sechead"><h2>10 · What to take away</h2></div>
+  <ul class="notes">
+    <li><b>Less compute is not the same as more FPS.</b><span>In the paper, stem (b) ran tennis at 60.3 FPS and full WASB at 58.2. Reading frames, warping and finding blobs also take time. Measure the whole pipeline.</span></li>
+    <li><b>The upsample layer cannot bring back lost detail.</b><span>It makes a smooth full-size heatmap, but the ball was only seen at half size. Very small, far balls are the ones to test.</span></li>
+    <li><b>Try unfreezing the stem in stage 1.</b><span>The stem learned on neighbours 1 pixel apart. After stride 2, its second conv sees neighbours 2 pixels apart. Freezing it for 3 epochs delays that adjustment. This idea is untested, so compare both runs.</span></li>
+    <li><b>Your test score is optimistic right now.</b><span>Only one clip is active, so train and test come from the same recording. The best epoch is also picked on that same test set. Add a second clip for testing.</span></li>
+    <li><b>Live tracking runs one full pass per frame.</b><span><code>TrackedPredictor</code> uses only the newest of the 3 heatmaps, so each frame costs 7.19 GMAC. Using all 3 outputs costs 2.40 per frame, but adds a 2-frame wait.</span></li>
+    <li><b>193,248 parameters never reach the output.</b><span>The last fusion also updates B1–B3, but only B0 is used. Removing that saves 0.26 GMAC (3.6%) with no change to the result.</span></li>
+    <li><b>One printed message is out of date.</b><span>The model cell still prints “no downsampling in the stem”. With FAST_STEM on, that is not true. Only the output is full size.</span></li>
+  </ul>
+</section>
+
+<section>
+  <div class="sechead"><h2>11 · Every conv layer</h2><p>In running order, with a running total. Grey rows are the unused fusion paths.</p></div>
+  <div class="tablewrap tall" tabindex="0" aria-label="All layers, scrollable"><table id="alllayers">
+    <thead><tr><th class="n">#</th><th>Branch</th><th>Layer</th><th>Kernel · stride</th><th>Channels</th><th>Then</th><th>Output C×H×W</th><th class="n">Params</th><th class="n">Running total</th></tr></thead><tbody></tbody></table></div>
+</section>
+</div>
+
+<script>
+(function(){
+  const RES={f:[288,512],0:[144,256],1:[72,128],2:[36,64],3:[18,32]};
+  const bn=b=>b==='f'?'Full size':'B'+b;
+  const CH=[16,32,64,128];
+  const fmt=n=>n.toLocaleString('en-US');
+  const conv=(k,s,cin,cout,res,o={})=>({t:'conv',k,s,cin,cout,res,bn:o.bn!==false,relu:!!o.relu,bias:!!o.bias,name:o.name,tr:!!o.tr});
+  const op=(label,sub)=>({t:'op',label,sub:sub||''});
+  const grp=label=>({t:'grp',label});
+  const params=l=>l.k*l.k*l.cin*l.cout+(l.bn?2*l.cout:0)+(l.bias?l.cout:0);
+  const macs=l=>{const r=RES[l.res],q=l.tr?4:1;return l.k*l.k*l.cin*l.cout*r[0]*r[1]/q;};
+  const shape=(c,r)=>c+'×'+RES[r][0]+'×'+RES[r][1];
+
+  function basic(C,b){
+    const L=[];
+    for(let n=1;n<=2;n++){
+      L.push(grp('BasicBlock '+n));
+      L.push(conv(3,1,C,C,b,{relu:true,name:'Conv A'}));
+      L.push(conv(3,1,C,C,b,{name:'Conv B'}));
+      L.push(op('Add','+ block input (skip connection)'));
+      L.push(op('ReLU'));
+    }
+    return L;
+  }
+  function fuse(n){
+    const T=[];
+    for(let i=0;i<n;i++){
+      const src=[];
+      for(let j=0;j<n;j++){
+        if(j===i){src.push({j,steps:[op('Identity','own features, unchanged')]});continue;}
+        if(j>i){src.push({j,steps:[conv(1,1,CH[j],CH[i],j,{name:'Conv'}),op('Upsample ×'+(2**(j-i)),'nearest → '+RES[i].join('×'))]});continue;}
+        const st=[];
+        for(let k=0;k<i-j;k++){const last=k===i-j-1;st.push(conv(3,2,CH[j],last?CH[i]:CH[j],j+k+1,{relu:!last,name:'Conv'}));}
+        src.push({j,steps:st});
+      }
+      T.push({i,src});
+    }
+    return T;
+  }
+  const pass=b=>({b,items:[op('Pass-through','no layer')]});
+  const S=[
+    {id:'stem',name:'Stem',what:'Conv 1 jumps 2 pixels at a time, so 288×512 becomes 144×256 right away. This is change 1. Everything after it is 4× cheaper.',
+      inp:'9×288×512',out:'64×144×256',cols:[{b:0,items:[conv(3,2,9,64,0,{relu:true,name:'Conv 1'}),conv(3,1,64,64,0,{relu:true,name:'Conv 2'})]}]},
+    {id:'layer1',name:'Layer1',what:'One Bottleneck block. It squeezes to 32 channels, runs a 3×3 conv, then expands to 128. A 1×1 shortcut makes the input match so they can be added.',
+      inp:'64×144×256',out:'128×144×256',cols:[{b:0,items:[grp('Main path'),conv(1,1,64,32,0,{relu:true,name:'Squeeze'}),conv(3,1,32,32,0,{relu:true,name:'Spatial'}),conv(1,1,32,128,0,{name:'Expand'}),grp('Shortcut (runs on block input)'),conv(1,1,64,128,0,{name:'Shortcut'}),op('Add','main path + shortcut'),op('ReLU')]}]},
+    {id:'trans1',name:'Transition1',what:'Splits one stream into two. B0 keeps half size with 16 channels. B1 is made with a stride-2 conv, at quarter size.',
+      inp:'128×144×256',out:'B0 16×144×256 · B1 32×72×128',cols:[{b:0,items:[conv(3,1,128,16,0,{relu:true,name:'To B0'})]},{b:1,from:'from Layer1 output',items:[conv(3,2,128,32,1,{relu:true,name:'New branch B1'})]}]},
+    {id:'stage2',name:'Stage2',what:'Each branch runs two BasicBlocks alone, then the two branches share what they found.',
+      inp:'B0, B1',out:'same shapes',cols:[0,1].map(b=>({b,items:basic(CH[b],b)})),fuse:fuse(2)},
+    {id:'trans2',name:'Transition2',what:'B0 and B1 pass through. A new branch B2 is made from B1 with a stride-2 conv.',
+      inp:'B0, B1',out:'+ B2 64×36×64',cols:[pass(0),pass(1),{b:2,from:'from B1',items:[conv(3,2,32,64,2,{relu:true,name:'New branch B2'})]}]},
+    {id:'stage3',name:'Stage3',what:'Three branches each run two BasicBlocks, then all three share.',
+      inp:'B0, B1, B2',out:'same shapes',cols:[0,1,2].map(b=>({b,items:basic(CH[b],b)})),fuse:fuse(3)},
+    {id:'trans3',name:'Transition3',what:'Three branches pass through. A new branch B3 is made from B2, only 18×32 cells.',
+      inp:'B0, B1, B2',out:'+ B3 128×18×32',cols:[pass(0),pass(1),pass(2),{b:3,from:'from B2',items:[conv(3,2,64,128,3,{relu:true,name:'New branch B3'})]}]},
+    {id:'stage4',name:'Stage4',what:'Four branches each run two BasicBlocks, then all four share. Only the fused B0 goes on, so the fusion into B1–B3 is wasted work.',
+      inp:'B0–B3',out:'B0 16×144×256 used',cols:[0,1,2,3].map(b=>({b,items:basic(CH[b],b)})),fuse:fuse(4),unused:[1,2,3]},
+    {id:'up',name:'Upsample (new)',what:'Change 2. A 4×4 transposed conv with stride 2 doubles height and width, back to full size. It is the only layer that WASB does not have.',
+      inp:'16×144×256',out:'16×288×512',cols:[{b:'f',items:[conv(4,2,16,16,'f',{relu:true,tr:true,name:'Upsample'})]}]},
+    {id:'head',name:'Head',what:'A single 1×1 conv turns 16 channels into 3 heatmaps, one per input frame. It has a bias, and no BatchNorm or ReLU.',
+      inp:'16×288×512',out:'3×288×512',cols:[{b:'f',items:[conv(1,1,16,3,'f',{bn:false,bias:true,name:'Heatmap conv'}),op('Output','3 logit maps → sigmoid → threshold')]}]}
+  ];
+
+  function secConvs(s){
+    const L=[];
+    s.cols.forEach(c=>c.items.forEach(it=>{if(it.t==='conv')L.push({b:c.b,it,dead:false,where:it.name});}));
+    if(s.fuse)s.fuse.forEach(t=>t.src.forEach(p=>p.steps.forEach((it,k)=>{if(it.t==='conv')L.push({b:t.i,it,dead:!!(s.unused&&s.unused.includes(t.i)),where:'Fuse B'+p.j+'→B'+t.i+(p.steps.length>1?' ('+(k+1)+'/'+p.steps.length+')':'')});})));
+    return L;
+  }
+  const bvar=b=>'var(--b'+b+')';
+
+  function card(it){
+    if(it.t==='grp')return '<div class="grp">'+it.label+'</div>';
+    if(it.t==='op')return '<div class="item op"><div class="opn">'+it.label+'</div>'+(it.sub?'<div class="row">'+it.sub+'</div>':'')+'</div>';
+    const after=[it.bn?'BN':null,it.relu?'ReLU':null,it.bias?'bias':null].filter(Boolean).join(' · ')||'—';
+    return '<div class="item"><div class="opn">'+(it.name?it.name+': ':'')+(it.tr?'Transposed conv ':'Conv ')+it.k+'×'+it.k+(it.s>1?' · stride 2':'')+'</div>'+
+      '<div class="io">'+it.cin+' → '+it.cout+' ch</div>'+
+      '<div class="row"><span>then '+after+'</span><b>'+fmt(params(it))+' p</b></div>'+
+      '<div class="row"><span>out '+shape(it.cout,it.res)+'</span></div></div>';
+  }
+  function flow(items){
+    let h='<div class="flow">';items.forEach(it=>h+=card(it));return h+'</div>';
+  }
+  function render(id){
+    const s=S.find(x=>x.id===id)||S[0];
+    const convs=secConvs(s);
+    const total=convs.reduce((a,c)=>a+params(c.it),0);
+    const dead=convs.filter(c=>c.dead).reduce((a,c)=>a+params(c.it),0);
+    let h='<div class="phead"><h3>'+s.name+'</h3><p>'+s.what+'</p><div class="pstats">'+
+      '<span class="chip">in '+s.inp+'</span><span class="chip">out '+s.out+'</span>'+
+      '<span class="chip">'+convs.length+' conv layer'+(convs.length>1?'s':'')+'</span><span class="chip">'+fmt(total)+' params</span>'+
+      (dead?'<span class="chip warn">'+fmt(dead)+' params unused</span>':'')+'</div></div>';
+    h+='<div class="cols" style="--n:'+s.cols.length+'">';
+    s.cols.forEach(c=>{
+      h+='<div class="col" style="--bc:'+bvar(c.b)+'"><div class="colhead"><b>'+bn(c.b)+'</b><span>'+RES[c.b].join('×')+(c.items.some(i=>i.t==='conv')?'':'')+'</span></div>'+
+        (c.from?'<div class="from">'+c.from+'</div>':'')+flow(c.items)+'</div>';
+    });
+    h+='</div>';
+    if(s.fuse){
+      h+='<div class="fusewrap"><h4>Fusion: every branch receives every other branch</h4><p>For each target branch, each source is resized to the target’s resolution and channel count, all results are summed, then ReLU. Coarser sources go through a 1×1 conv and nearest upsampling. Finer sources go through one stride-2 3×3 conv per halving.</p>';
+      h+='<div class="cols" style="--n:'+s.fuse.length+'">';
+      s.fuse.forEach(t=>{
+        const un=s.unused&&s.unused.includes(t.i);
+        h+='<div class="target'+(un?' dim':'')+'" style="--bc:'+bvar(t.i)+'"><div class="colhead"><b>into B'+t.i+'</b><span>'+CH[t.i]+' ch · '+RES[t.i].join('×')+'</span></div>';
+        if(un)h+='<div class="unused">✕ output not used by the head</div>';
+        t.src.forEach(p=>{
+          h+='<div class="path" style="--bc:'+bvar(p.j)+';--sc:'+bvar(p.j)+'"><div class="src">from B'+p.j+(p.j===t.i?' (itself)':'')+'</div>';
+          p.steps.forEach(it=>h+=card(it));
+          h+='</div>';
+        });
+        h+='<div class="sumbox">Σ sum → ReLU → B'+t.i+'′</div></div>';
+      });
+      h+='</div></div>';
+    }
+    document.getElementById('panel').innerHTML=h;
+    document.querySelectorAll('.tab').forEach(b=>b.setAttribute('aria-selected',b.dataset.sec===s.id?'true':'false'));
+    document.querySelectorAll('g.hit').forEach(g=>g.classList.toggle('on',g.dataset.sec===s.id));
+    try{localStorage.setItem('faststem-sec',s.id);}catch(e){}
+  }
+
+
+  // ---------- cuboid drawings ----------
+  const f1=v=>Math.round(v*10)/10;
+  function cubRaw(x,yc,t,h,d){
+    const ox=d*.75,oy=d*.55,y=yc-h/2;
+    return '<polygon class="ct" points="'+[x,y,x+ox,y-oy,x+t+ox,y-oy,x+t,y].map(f1).join(' ')+'"/>'+
+      '<polygon class="cs" points="'+[x+t,y,x+t+ox,y-oy,x+t+ox,y+h-oy,x+t,y+h].map(f1).join(' ')+'"/>'+
+      '<rect class="cf" x="'+f1(x)+'" y="'+f1(y)+'" width="'+f1(t)+'" height="'+f1(h)+'"/>';
+  }
+  const tx=(x,y,cls,str,anchor)=>'<text class="'+cls+'" x="'+f1(x)+'" y="'+f1(y)+'"'+(anchor?' text-anchor="'+anchor+'"':'')+'>'+str+'</text>';
+
+  (function explainer(){
+    let s='';
+    s+='<g style="--bc:var(--bf)">'+cubRaw(60,180,36,150,80)+'</g>';
+    s+='<g style="--bc:var(--kern)">'+cubRaw(60,114,36,18,10)+cubRaw(60,150,36,18,10)+'</g>';
+    s+=tx(60,52,'kk','3×3×9 window, jumps 2 px');
+    [[1,110],[2,148],[3,186],[64,256]].forEach(([n,y])=>{s+='<g style="--bc:var(--kern)">'+cubRaw(340,y,36,18,10)+'</g>'+tx(328,y+4,'ks','#'+n,'end');});
+    s+=tx(358,228,'kl','⋮','middle');
+    s+=tx(362,48,'kl','64 kernels','middle')+tx(362,64,'ks','each 3×3×9 = 81 weights','middle');
+    s+='<g style="--bc:var(--b0)">'+cubRaw(610,190,96,99,53)+'</g><g style="--bc:var(--kern)">'+cubRaw(610,190,6,99,53)+'</g>';
+    s+=tx(600,84,'kk','kernel #1 → channel 1');
+    s+='<path class="lnk" d="M104,108 L332,106"/><path class="lnk" d="M384,106 L606,166"/>';
+    s+=tx(108,284,'cl','Input','middle')+tx(108,300,'ks','9 × 288 × 512','middle');
+    s+=tx(678,284,'cl','Output: half size','middle')+tx(678,300,'ks','64 × 144 × 256','middle');
+    s+=tx(362,300,'ks','144×256 positions, not 288×512','middle');
+    s+=tx(410,324,'kl','params = 5,184 weights + 128 BN = 5,312 (same as WASB)','middle');
+    document.getElementById('conv1svg').innerHTML=s;
+  })();
+  (function deconv(){
+    const n=6,c=50,x0=110,yi=70,yo=196,cols=['--b0','--kern','--b1'];let s='';
+    const ox=o=>x0+o*c, ix=i=>x0+(2*i+.5)*c;
+    s+=tx(100,yi+5,'cl','Small','end')+tx(100,yi+20,'ks','144×256','end')+tx(100,yo+22,'cl','Big','end')+tx(100,yo+37,'ks','288×512','end');
+    const cov=Array(2*n).fill(0);
+    for(let i=0;i<n;i++){
+      const v='var('+cols[i%3]+')';
+      s+='<rect x="'+ix(i)+'" y="'+(yi-18)+'" width="'+c+'" height="36" rx="4" fill="'+v+'" fill-opacity=".3" stroke="'+v+'"/>';
+      const a=Math.max(0,2*i-1),b=Math.min(2*n-1,2*i+2);
+      for(let o=a;o<=b;o++)cov[o]++;
+      const y=122+(i%2)*20;
+      s+='<rect x="'+(ox(a)+2)+'" y="'+y+'" width="'+((b-a+1)*c-4)+'" height="14" rx="3" fill="'+v+'" fill-opacity=".45" stroke="'+v+'"/>';
+      s+='<line x1="'+(ix(i)+c/2)+'" y1="'+(yi+18)+'" x2="'+(ix(i)+c/2)+'" y2="'+y+'" stroke="'+v+'" stroke-width="1.5"/>';
+    }
+    s+=tx(410,30,'kk','each cell stamps 4 cells, next stamp starts 2 later','middle');
+    cov.forEach((k,o)=>{s+='<rect x="'+ox(o)+'" y="'+yo+'" width="'+c+'" height="44" fill="var(--surface)" stroke="var(--muted)"/>'+tx(ox(o)+c/2,yo+28,'kl',k,'middle');});
+    s+=tx(410,264,'ks','number of stamps on each cell: 2 everywhere except the two edges','middle');
+    s+=tx(410,300,'kl','in 2D: 2 × 2 = 4 stamps per pixel','middle');
+    s+=tx(410,324,'kl','params = 4×4×16×16 = 4,096 weights + 32 BN = 4,128','middle');
+    document.getElementById('deconvsvg').innerHTML=s;
+  })();
+
+  (function tensors(){
+    const YC={f:178,0:360,1:500,2:612,3:704};
+    const ROWS=['f',0,1,2,3];
+    const dim=(C,r)=>{const t=Math.max(7,4*Math.sqrt(C)),h=120*Math.pow(RES[r][0]/288,.6),d=60*Math.pow(RES[r][1]/512,.6);return {t,h,d,ox:d*.75,oy:d*.55};};
+    const st=(r)=>({r,C:CH[r],n:4,k:['4 layers, each',CH[r]+' k · 3×3×'+CH[r]]});
+    const cols=[
+      {sec:'input',items:[{r:'f',C:9,sub:'3 RGB frames'}]},
+      {sec:'stem',items:[{r:0,C:64,from:'f',k:['64 kernels','3×3×9 · s2']}]},
+      {sec:'stem',items:[{r:0,C:64,k:['64 kernels','3×3×64']}]},
+      {sec:'layer1',items:[{r:0,C:32,k:['32 kernels','1×1×64']}]},
+      {sec:'layer1',items:[{r:0,C:32,k:['32 kernels','3×3×32']}]},
+      {sec:'layer1',items:[{r:0,C:128,k:['128 kernels','1×1×32'],sub:'+ skip 128 k 1×1×64'}]},
+      {sec:'trans1',items:[{r:0,C:16,k:['16 kernels','3×3×128']},{r:1,C:32,from:0,k:['32 kernels','3×3×128 · s2']}]},
+      {sec:'stage2',items:[0,1].map(st)},
+      {sec:'stage2',fuse:2},
+      {sec:'trans2',items:[{r:2,C:64,from:1,k:['64 kernels','3×3×32 · s2']}]},
+      {sec:'stage3',items:[0,1,2].map(st)},
+      {sec:'stage3',fuse:3},
+      {sec:'trans3',items:[{r:3,C:128,from:2,k:['128 kernels','3×3×64 · s2']}]},
+      {sec:'stage4',items:[0,1,2,3].map(st)},
+      {sec:'stage4',fuse:4,dead:[1,2,3]},
+      {sec:'up',items:[{r:'f',C:16,from:0,k:['16 kernels','4×4×16 · ↑2'],sub:'new layer'}]},
+      {sec:'head',items:[{r:'f',C:3,k:['3 kernels','1×1×16 +bias'],sub:'logits → σ'}]}
+    ];
+    const GAP=122,FG=24;
+    let x=118;
+    cols.forEach((c,i)=>{
+      c.x=x;
+      if(c.fuse){c.w=16;}
+      else c.w=Math.max(...c.items.map(it=>{it.D=dim(it.C,it.r);it.step=Math.max(6,it.D.t*.5);it.w=it.D.t+((it.n||1)-1)*it.step+it.D.ox;return it.w;}));
+      const nx=cols[i+1];
+      x+=c.w+(nx?(nx.fuse?FG:GAP):0);
+    });
+    const W=Math.ceil(x+110),H=765;
+    const svg=document.getElementById('tensorsvg');
+    svg.setAttribute('viewBox','0 0 '+W+' '+H);
+    svg.style.width=W+'px';
+    let bands='',arrows='',boxes='',labels='',heads='';
+    ROWS.forEach(r=>{
+      const D=dim(16,r),top=YC[r]-D.h/2-D.oy-12,bot=YC[r]+D.h/2+38;
+      bands+='<rect class="band f'+r+'" x="0" y="'+f1(top)+'" width="'+W+'" height="'+f1(bot-top)+'"/>';
+      labels+=tx(14,YC[r]-4,'tr f'+r,r==='f'?'Full':'B'+r)+tx(14,YC[r]+14,'tp',{f:'1/1',0:'1/2',1:'1/4',2:'1/8',3:'1/16'}[r]+' · '+RES[r].join('×'));
+    });
+    const mk=' marker-end="url(#ar9)"';
+    const klab=(x0,x1,yc,k)=>{const m=(x0+x1)/2;return tx(m,yc-8,'kl',k[0],'middle')+tx(m,yc+18,'ks',k[1],'middle');};
+    const prev={};
+    const SECP={stem:'42,304 p',layer1:'24,192 p',trans1:'55,392 p',stage2:'51,680 p',trans2:'18,560 p',stage3:'233,056 p',trans3:'73,984 p',stage4:'982,208 p',up:'4,128 p',head:'51 p'};
+    const SECN={input:'Input',stem:'Stem',layer1:'Layer1 = Stage 1',trans1:'Trans1',stage2:'Stage 2',trans2:'Trans2',stage3:'Stage 3',trans3:'Trans3',stage4:'Stage 4',up:'Upsample',head:'Head'};
+    const groups={};
+    cols.forEach(c=>{
+      const g=groups[c.sec]||(groups[c.sec]={x0:c.x,x1:c.x+c.w,parts:''});
+      g.x1=c.x+c.w;
+      if(c.fuse){
+        const top=YC[0]-dim(16,0).h/2-dim(16,0).oy, lr=c.fuse-1, bot=YC[lr]+dim(16,lr).h/2;
+        for(let r=0;r<c.fuse;r++){ if(prev[r]!=null)arrows+='<line class="ln" x1="'+f1(prev[r]+4)+'" y1="'+YC[r]+'" x2="'+f1(c.x-1)+'" y2="'+YC[r]+'"/>'; prev[r]=c.x+16; }
+        g.parts+='<rect class="fusebar" x="'+f1(c.x)+'" y="'+f1(top)+'" width="16" height="'+f1(bot-top)+'" rx="3"/>'+
+          '<text class="tf" text-anchor="middle" transform="rotate(-90 '+f1(c.x+8)+' '+f1((top+bot)/2)+')" x="'+f1(c.x+8)+'" y="'+f1((top+bot)/2+4)+'">FUSE</text>';
+        (c.dead||[]).forEach(r=>{arrows+='<line class="ln dash" x1="'+f1(c.x+20)+'" y1="'+YC[r]+'" x2="'+f1(c.x+46)+'" y2="'+YC[r]+'"/>';labels+=tx(c.x+52,YC[r]+4,'tw','✕ unused');prev[r]=null;});
+        return;
+      }
+      const was={...prev};
+      c.items.forEach(it=>{
+        const X=c.x,yc=YC[it.r],D=it.D;
+        if(it.from!=null){
+          const sx=was[it.from]+4,ex=sx+8;
+          arrows+='<path class="ln" d="M'+f1(sx)+','+YC[it.from]+' H'+f1(ex)+' V'+yc+' H'+f1(X-4)+'"'+mk+'/>';
+          labels+=klab(ex,X,yc,it.k);
+        } else if(prev[it.r]!=null){
+          arrows+='<line class="ln" x1="'+f1(prev[it.r]+4)+'" y1="'+yc+'" x2="'+f1(X-4)+'" y2="'+yc+'"'+mk+'/>';
+          labels+=klab(prev[it.r]+4,X,yc,it.k);
+        }
+        prev[it.r]=X+it.w;
+        let b='<g style="--bc:'+(it.C===9||it.C===3?'var(--ink)':'var(--b'+it.r+')')+'">';
+        for(let n=0;n<(it.n||1);n++)b+=cubRaw(X+n*it.step,yc,D.t,D.h,D.d);
+        b+='</g>';
+        g.parts+=b;
+        const cx=X+(it.w-D.ox)/2, ly=yc+D.h/2+16;
+        labels+=tx(cx,ly,'cl',it.C+' ch'+(it.n?' · ×'+it.n:''),'middle');
+        if(it.sub)labels+=tx(cx,ly+15,'ks',it.sub,'middle');
+      });
+    });
+    Object.entries(groups).forEach(([sec,g])=>{
+      const cx=(g.x0+g.x1)/2;
+      const head=tx(cx,24,'th',SECN[sec],'middle')+(SECP[sec]?tx(cx,40,'tp',SECP[sec],'middle'):'')+
+        '<path class="secline" d="M'+f1(g.x0)+',56 V50 H'+f1(g.x1)+' V56"/>';
+      if(sec==='input')heads+=head+g.parts;
+      else heads+='<g class="hit" data-sec="'+sec+'" tabindex="0" role="button" aria-label="Open '+SECN[sec]+' layers">'+head+g.parts+'</g>';
+    });
+    svg.innerHTML='<defs><marker id="ar9" viewBox="0 0 8 8" refX="7.5" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" fill="currentColor"/></marker></defs>'+bands+arrows+heads+labels;
+  })();
+
+  const tabs=document.getElementById('tabs');
+  S.forEach(s=>{const b=document.createElement('button');b.className='tab';b.type='button';b.setAttribute('role','tab');b.dataset.sec=s.id;b.textContent=s.name;b.addEventListener('click',()=>render(s.id));tabs.appendChild(b);});
+  document.querySelectorAll('g.hit').forEach(g=>{
+    const go=()=>{render(g.dataset.sec);document.getElementById('explorer').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});};
+    g.addEventListener('click',go);
+    g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go();}});
+  });
+  let start='up';
+  try{const v=localStorage.getItem('faststem-sec');if(v&&S.some(s=>s.id===v))start=v;}catch(e){}
+  render(start);
+
+  // full table
+  const tb=document.querySelector('#alllayers tbody');
+  let n=0,run=0,rows='';
+  S.forEach(s=>{
+    const convs=secConvs(s);
+    rows+='<tr class="sec"><td colspan="9">'+s.name+'</td></tr>';
+    convs.forEach(c=>{
+      n++;const p=params(c.it);run+=p;
+      const after=[c.it.bn?'BN':null,c.it.relu?'ReLU':null,c.it.bias?'bias':null].filter(Boolean).join(' · ');
+      rows+='<tr'+(c.dead?' class="dead"':'')+'><td class="n">'+n+'</td><td class="bt" style="color:'+bvar(c.b)+'">'+bn(c.b)+'</td><td>'+c.where+'</td><td class="m">'+c.it.k+'×'+c.it.k+' · '+(c.it.tr?'↑':'s')+c.it.s+'</td><td class="m">'+c.it.cin+' → '+c.it.cout+'</td><td class="m">'+after+'</td><td class="m">'+shape(c.it.cout,c.it.res)+'</td><td class="n">'+fmt(p)+'</td><td class="n">'+fmt(run)+'</td></tr>';
+    });
+  });
+  tb.innerHTML=rows;
+
+  // cost table: WASB runs each shared layer on 4x the positions; its head is the same size as here
+  const outs={stem:'64 @ 1/2',layer1:'128 @ 1/2',trans1:'16 @ 1/2, 32 @ 1/4',stage2:'2 branches',trans2:'64 @ 1/8',stage3:'3 branches',trans3:'128 @ 1/16',stage4:'4 branches',up:'16 @ 1/1',head:'3 @ 1/1'};
+  const cost=S.map(s=>{const L=secConvs(s).map(c=>c.it),m=L.reduce((a,l)=>a+macs(l),0)/1e9;return {s,p:L.reduce((a,l)=>a+params(l),0),f:m,w:s.id==='up'?0:s.id==='head'?m:4*m};});
+  const sum=k=>cost.reduce((a,c)=>a+c[k],0),F=sum('f'),mx=Math.max(...cost.map(c=>c.w));
+  document.querySelector('#cost tbody').innerHTML=cost.map(c=>'<tr><td>'+c.s.name+'</td><td class="m">'+outs[c.s.id]+'</td><td class="n">'+fmt(c.p)+'</td><td><div class="bar" style="background:var(--muted);width:'+c.w/mx*100+'%"></div><div class="bar" style="background:var(--b0);width:'+c.f/mx*100+'%"></div></td><td class="n">'+(c.w?c.w.toFixed(2):'—')+'</td><td class="n">'+c.f.toFixed(2)+'</td><td class="n">'+(c.f/F*100).toFixed(1)+'</td></tr>').join('');
+  document.querySelector('#cost tfoot').innerHTML='<tr><td>Total</td><td></td><td class="n">'+fmt(sum('p'))+'</td><td></td><td class="n">'+sum('w').toFixed(2)+'</td><td class="n">'+F.toFixed(2)+'</td><td class="n">100</td></tr>';
+
+  // ball on each grid
+  const $=i=>document.getElementById(i);
+  const LV=[['f',1,'Full size','WASB’s B0'],[0,2,'1/2','FastSTEM B0 · WASB B1'],[1,4,'1/4','FastSTEM B1 · WASB B2'],[2,8,'1/8','FastSTEM B2 · WASB B3'],[3,16,'1/16','FastSTEM B3 only']];
+  function balls(){
+    const px=+$('ball').value,d=px*512/1920,V=32,cx=16.6,cy=15.7;
+    $('ballout').textContent=px+' px';
+    $('grids').innerHTML=LV.map(([b,c,n,who])=>{
+      let g='';
+      for(let y=0;y<V;y+=c)for(let x=0;x<V;x+=c){
+        let h=0;for(let i=0;i<8;i++)for(let j=0;j<8;j++)if(Math.hypot(x+(i+.5)*c/8-cx,y+(j+.5)*c/8-cy)<=d/2)h++;
+        g+='<rect x="'+x+'" y="'+y+'" width="'+c+'" height="'+c+'" fill="'+bvar(b)+'" fill-opacity="'+(h/64*.85).toFixed(3)+'" stroke="var(--rule)" stroke-width=".12"/>';
+      }
+      return '<div class="gcell" style="--bc:'+bvar(b)+'"><b>'+n+'</b><svg viewBox="0 0 32 32" role="img" aria-label="Ball on the '+n+' grid">'+g+'<circle cx="'+cx+'" cy="'+cy+'" r="'+d/2+'" fill="none" stroke="var(--ink)" stroke-width=".35"/></svg><div class="big">'+(d/c).toFixed(1)+' cells</div><span>'+who+'</span></div>';
+    }).join('');
+    const h=d/2;
+    $('ballnote').textContent='In the 512-wide input this ball is '+d.toFixed(1)+' px wide. FastSTEM’s sharpest branch sees it as '+h.toFixed(1)+' cells'+(h<1.5?'. That is close to a single dot, so expect more misses here.':h<3?'. That is small but still a visible shape.':'. That is a clear shape.')+' Colour strength shows how much of each cell the ball fills. The circle is the true edge.';
+  }
+  $('ball').addEventListener('input',balls);balls();
+
+  // decode demo
+  function dec(){
+    const dx=+$('dx').value,th=+$('th').value,NX=13,NY=8,c=40,tx0=6+dx,ty0=3.8;
+    let s='',W=0,X=0,Y=0,best=[-1];
+    for(let y=0;y<NY;y++)for(let x=0;x<NX;x++){
+      const p=.97/(1+Math.exp((Math.hypot(x-tx0,y-ty0)-2.1)/.45)),on=p>th;
+      if(on){W+=p;X+=x*p;Y+=y*p;}
+      if(p>best[0])best=[p,x,y];
+      s+='<rect x="'+x*c+'" y="'+y*c+'" width="'+c+'" height="'+c+'" fill="var(--b0)" fill-opacity="'+(p*.7).toFixed(3)+'" stroke="'+(on?'var(--ink)':'var(--rule)')+'" stroke-width="'+(on?1.6:.6)+'"/>';
+      if(p>.05)s+='<text x="'+(x*c+4)+'" y="'+(y*c+13)+'" class="ks" style="fill:var(--ink)">'+p.toFixed(2).slice(1)+'</text>';
+    }
+    X/=W;Y/=W;
+    const P=v=>(v+.5)*c,e=(a,b)=>Math.hypot(a-tx0,b-ty0),ec=e(X,Y),eb=e(best[1],best[2]);
+    s+='<rect x="'+(P(best[1])-8)+'" y="'+(P(best[2])-8)+'" width="16" height="16" fill="none" stroke="var(--kern)" stroke-width="3"/>';
+    s+='<circle cx="'+P(tx0)+'" cy="'+P(ty0)+'" r="9" fill="none" stroke="var(--ink)" stroke-width="2.5"/>';
+    s+='<path d="M'+(P(X)-6)+','+P(Y)+'h12M'+P(X)+','+(P(Y)-6)+'v12" stroke="var(--bf)" stroke-width="3"/>';
+    $('hm').innerHTML='<g>'+s+'</g>';
+    $('dxo').textContent=dx.toFixed(2)+' px';$('tho').textContent=th.toFixed(2);
+    $('dec').innerHTML='○ true centre\n<span style="color:var(--bf)">+</span> centroid error   '+ec.toFixed(2)+' px → '+(ec*3.75).toFixed(1)+' video px\n<span style="color:var(--kern)">□</span> brightest pixel  '+eb.toFixed(2)+' px → '+(eb*3.75).toFixed(1)+' video px\nblob score = '+W.toFixed(1)+' (a sum, not 0–1)';
+  }
+  $('dx').addEventListener('input',dec);$('th').addEventListener('input',dec);dec();
+})();
+</script>
+</body></html>
